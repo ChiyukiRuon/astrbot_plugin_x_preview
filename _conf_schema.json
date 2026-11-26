@@ -1,0 +1,69 @@
+{
+    "wake_mode": {
+        "description": "唤醒方式",
+        "type": "string",
+        "options": ["关键词唤醒", "命令唤醒"],
+        "default": "关键词唤醒",
+        "hint": "关键词模式直接识别聊天中的推文链接。命令模式使用 /xpreview <推文链接>。"
+    },
+    "api_base_url": {
+        "description": "xeet-api 服务地址",
+        "type": "string",
+        "default": "http://127.0.0.1:3000",
+        "hint": "填写 AstrBot 可访问的服务根地址，插件会自动添加 /api/v1/render。"
+    },
+    "api_key": {
+        "description": "xeet-api 密钥",
+        "type": "string",
+        "secret": true,
+        "default": "",
+        "hint": "自动生成 Bearer 鉴权头。通过自定义请求头鉴权时可留空。"
+    },
+    "api_endpoint": {
+        "description": "完整渲染接口地址",
+        "type": "string",
+        "default": "",
+        "hint": "留空时使用服务地址加 /api/v1/render。填写后直接使用此路径，插件会设置 format=png 并保留其他查询参数。"
+    },
+    "api_headers": {
+        "description": "自定义请求头（JSON）",
+        "type": "string",
+        "secret": true,
+        "default": "{}",
+        "hint": "例如 {\"X-API-Key\":\"你的密钥\"}。自定义 Authorization 优先于上方密钥生成的请求头。"
+    },
+    "width": {
+        "description": "视口宽度（CSS 像素）",
+        "type": "int",
+        "default": 600,
+        "slider": {"min": 100, "max": 1200, "step": 1}
+    },
+    "dpr": {
+        "description": "设备像素比",
+        "type": "float",
+        "default": 2,
+        "slider": {"min": 1, "max": 4, "step": 0.1}
+    },
+    "theme": {
+        "description": "预览主题",
+        "type": "string",
+        "options": ["light", "dark"],
+        "default": "light"
+    },
+    "surface": {
+        "description": "推文布局",
+        "type": "string",
+        "options": ["web-timeline", "web-detail", "ios-timeline", "ios-detail"],
+        "default": "web-timeline"
+    },
+    "fontScale": {
+        "description": "字号缩放倍数",
+        "type": "float",
+        "default": 1.0
+    },
+    "expanded": {
+        "description": "展开长推文全文",
+        "type": "bool",
+        "default": false
+    }
+}

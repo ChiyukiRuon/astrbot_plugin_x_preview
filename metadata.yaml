@@ -1,0 +1,6 @@
+name: astrbot_plugin_x_preview
+display_name: X 推文预览
+desc: 通过 xeet-api 将聊天中的 X 和 Twitter 推文链接转换为预览图。
+author: ChiyukiRuon
+version: v1.0.0
+astrbot_version: '>=4.29.0,<5'
