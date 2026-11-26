@@ -12,6 +12,8 @@ AstrBot 插件，通过 xeet-api 将聊天中的推文链接渲染为 PNG 并发
 
 「自定义请求头（JSON）」接受字符串键值对，例如 `{"X-API-Key":"你的密钥","X-Tenant":"bot"}`。使用 xeet-api 原生鉴权时只需填写密钥，插件会生成 Bearer 请求头。若网关要求其他鉴权方式，可直接配置请求头并将密钥留空。自定义的 `Authorization` 会覆盖自动生成的值，名称匹配忽略大小写。
 
+[xeet-api 实现](https://github.com/ChiyukiRuon/xeet-api)
+
 ## 使用
 
 - **关键词唤醒**为默认模式。发送「看看这条 https://twitter.com/jack/status/20 」即可生成预览。
