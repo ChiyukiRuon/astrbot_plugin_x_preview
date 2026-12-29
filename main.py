@@ -6,6 +6,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import aiohttp
 from astrbot.api import AstrBotConfig
 from astrbot.api.event import AstrMessageEvent, filter
+from astrbot.api.message_components import Video
 from astrbot.api.star import Context, Star
 
 from .delivery import PreviewError, Translator, preview_chain
@@ -121,11 +122,15 @@ class XPreviewPlugin(Star):
                     payload['includeQuotedMedia'] = self.config.get('include_quoted_media', False)
                 try:
                     chain = await preview_chain(session, endpoint, headers, payload, self.config, event, self.translator)
-                    result = event.chain_result(chain)
                 except PreviewError as exc:
-                    result = event.plain_result(f'推文 {post_id} 预览失败：{exc}')
+                    yield event.plain_result(f'推文 {post_id} 预览失败：{exc}')
                 except asyncio.TimeoutError:
-                    result = event.plain_result(f'推文 {post_id} 预览超时，请稍后重试。')
+                    yield event.plain_result(f'推文 {post_id} 预览超时，请稍后重试。')
                 except aiohttp.ClientError:
-                    result = event.plain_result('无法读取 xeet-api 的响应，请检查服务地址和网络连接。')
-                yield result
+                    yield event.plain_result('无法读取 xeet-api 的响应，请检查服务地址和网络连接。')
+                else:
+                    # QQ can hide images when a video shares the same message.
+                    yield event.chain_result([part for part in chain if not isinstance(part, Video)])
+                    for part in chain:
+                        if isinstance(part, Video):
+                            yield event.chain_result([part])

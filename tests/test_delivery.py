@@ -19,6 +19,8 @@ delivery = importlib.import_module(root.name + '.delivery')
 
 class TestDelivery(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        self.kinds = ['image', 'video', 'image']
+        self.posters = set()
         self.posts = []
         self.headers = []
         self.event = SimpleNamespace(unified_msg_origin='test')
@@ -48,13 +50,14 @@ class TestDelivery(unittest.IsolatedAsyncioTestCase):
             'translation': {'status': 'pending', 'input': 'Hello', 'target': 'zh-CN'},
             'renderToken': 'token',
             'media': [{'type': kind, 'url': '/api/v1/media/' + 'a' * 36 + '/' + str(i)}
-                      for i, kind in enumerate(['image', 'video', 'image'])],
+                      for i, kind in enumerate(self.kinds)],
         }})
 
     async def media(self, request):
         index = int(request.match_info['index'])
         self.headers.append(request.headers.get('Authorization'))
-        return web.Response(body=bytes([index]), content_type='video/mp4' if index == 1 else 'image/png')
+        video = self.kinds[index] in ('video', 'gif') and index not in self.posters
+        return web.Response(body=bytes([index]), content_type='video/mp4' if video else 'image/png')
 
     async def chain(self, source='astrbot'):
         return await delivery.preview_chain(
@@ -62,7 +65,45 @@ class TestDelivery(unittest.IsolatedAsyncioTestCase):
             self.config, self.event, self.translator,
         )
 
-    async def test_single_chain_and_translation_cache(self):
+    async def replies(self, kinds):
+        self.kinds = kinds
+        self.event.get_message_str = lambda: 'https://x.com/example/status/123'
+        self.event.chain_result = lambda parts: parts
+        self.config.update({name: None for name in plugin.RENDER_OPTIONS})
+        self.config['translation_mode'] = '关闭'
+        instance = SimpleNamespace(config=self.config, translator=self.translator)
+        return [parts async for parts in plugin.XPreviewPlugin.previews(instance, self.event)]
+
+    async def test_card_precedes_video_and_mp4_gif(self):
+        for kind in ('video', 'gif'):
+            with self.subTest(kind=kind):
+                replies = await self.replies([kind])
+                self.assertEqual([[type(p) for p in parts] for parts in replies], [[Image], [Video]])
+
+    async def test_photos_stay_with_card_and_videos_keep_order(self):
+        replies = await self.replies(['video', 'image', 'gif', 'image'])
+        self.assertEqual([[type(p) for p in parts] for parts in replies],
+                         [[Image, Image, Image], [Video], [Video]])
+        self.assertEqual([base64.b64decode(p.file[9:]) for parts in replies for p in parts][1:],
+                         [bytes([1]), bytes([3]), bytes([0]), bytes([2])])
+
+    async def test_photos_and_disabled_video_stay_in_one_message(self):
+        self.config['send_videos'] = False
+        for kinds, count in [(['image', 'image'], 3), (['video'], 1), ([], 1)]:
+            with self.subTest(kinds=kinds):
+                replies = await self.replies(kinds)
+                self.assertEqual([[type(p) for p in parts] for parts in replies], [[Image] * count])
+
+    async def test_skip_static_video_posters_without_losing_photos(self):
+        self.posters = {0, 1}
+        self.config['max_images'] = 1
+        replies = await self.replies(['video', 'gif', 'image'])
+        self.assertEqual([[type(p) for p in parts] for parts in replies], [[Image, Image]])
+        self.assertEqual(base64.b64decode(replies[0][1].file[9:]), bytes([2]))
+        replies = await self.replies(['video'])
+        self.assertEqual([[type(p) for p in parts] for parts in replies], [[Image]])
+
+    async def test_attachment_order_and_translation_cache(self):
         chain = await self.chain()
         self.assertEqual([type(c) for c in chain], [Image, Image, Video, Image])
         self.assertEqual(self.headers, ['Bearer fixture'] * 3)

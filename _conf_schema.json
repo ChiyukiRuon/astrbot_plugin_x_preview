@@ -106,7 +106,7 @@
         "default": true
     },
     "send_media": {
-        "description": "在同一条消息中附上帖子媒体",
+        "description": "发送帖子媒体（图片随卡片，视频单独发送）",
         "type": "bool",
         "default": true
     },
@@ -116,7 +116,7 @@
         "default": true
     },
     "send_videos": {
-        "description": "附上视频及 GIF",
+        "description": "发送视频及 GIF（MP4 单独发送）",
         "type": "bool",
         "default": true
     },

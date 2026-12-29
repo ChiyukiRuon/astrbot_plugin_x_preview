@@ -89,6 +89,9 @@ async def media_components(session, endpoint, headers, data, config, components)
                 if response.status != 200:
                     raise PreviewError(f'HTTP {response.status}')
                 mp4 = response.content_type == 'video/mp4'
+                # A static video poster is already visible inside the card.
+                if video and not mp4 and response.content_type != 'image/gif':
+                    continue
                 if not (mp4 and video) and response.content_type not in ('image/jpeg', 'image/png', 'image/webp', 'image/gif'):
                     raise PreviewError('不支持的媒体格式。')
                 raw = await read_limited(response, min(remaining, (max_video if mp4 else 12) * MIB))
