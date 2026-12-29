@@ -4,10 +4,11 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import aiohttp
-from astrbot.api import AstrBotConfig, logger
+from astrbot.api import AstrBotConfig
 from astrbot.api.event import AstrMessageEvent, filter
-from astrbot.api.message_components import Image
 from astrbot.api.star import Context, Star
+
+from .delivery import PreviewError, Translator, preview_chain
 
 
 POST_LINK = re.compile(
@@ -31,7 +32,8 @@ def render_request(config):
     if not valid:
         raise ValueError('请检查插件设置中的接口地址，应填写完整的 HTTP 或 HTTPS 地址。')
     query = [(k, v) for k, v in parse_qsl(url.query, keep_blank_values=True) if k != 'format']
-    query.append(('format', 'png'))
+    extended = config.get('send_media', True) or config.get('translation_mode', '双语') != '关闭'
+    query.append(('format', 'json' if extended else 'png'))
     endpoint = urlunsplit((url.scheme, url.netloc, url.path, urlencode(query), ''))
 
     try:
@@ -70,6 +72,7 @@ class XPreviewPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.config = config
+        self.translator = Translator(context)
         WakeMode.config = config
 
     @filter.command('xpreview')
@@ -101,32 +104,28 @@ class XPreviewPlugin(Star):
             return
 
         options = {name: self.config[name] for name in RENDER_OPTIONS}
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
+        mode = self.config.get('translation_mode', '双语')
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=65)) as session:
             for post_id, url in posts.items():
+                payload = {'url': url, 'options': options}
+                if mode != '关闭':
+                    payload['translation'] = {
+                        'enabled': True,
+                        'provider': self.config.get('translation_source', 'astrbot'),
+                        'target': self.config.get('translation_target', 'zh-CN').strip() or 'zh-CN',
+                        'mode': 'translated' if mode == '仅译文' else 'bilingual',
+                        'skipSameLanguage': self.config.get('skip_same_language', True),
+                    }
+                if self.config.get('send_media', True):
+                    payload['includeMedia'] = True
+                    payload['includeQuotedMedia'] = self.config.get('include_quoted_media', False)
                 try:
-                    async with session.post(
-                        endpoint,
-                        headers=headers,
-                        json={'url': url, 'options': options},
-                        allow_redirects=False,
-                    ) as response:
-                        if response.status != 200:
-                            logger.warning('xeet-api HTTP %s, request ID %s', response.status,
-                                           response.headers.get('X-Request-Id', '-'))
-                            error = {
-                                401: '接口鉴权失败，请管理员检查密钥和自定义请求头。',
-                                502: '上游未能读取推文，请检查链接或稍后重试。',
-                                503: '渲染队列已满，请稍后重试。',
-                                504: '渲染超时，请稍后重试。',
-                            }.get(response.status, f'服务返回 HTTP {response.status}。')
-                            result = event.plain_result(f'推文 {post_id} 预览失败：{error}')
-                        elif response.content_type != 'image/png':
-                            result = event.plain_result('xeet-api 返回了意外的图片格式，请检查服务地址。')
-                        else:
-                            result = event.chain_result([Image.fromBytes(await response.read())])
+                    chain = await preview_chain(session, endpoint, headers, payload, self.config, event, self.translator)
+                    result = event.chain_result(chain)
+                except PreviewError as exc:
+                    result = event.plain_result(f'推文 {post_id} 预览失败：{exc}')
                 except asyncio.TimeoutError:
                     result = event.plain_result(f'推文 {post_id} 预览超时，请稍后重试。')
-                except aiohttp.ClientError as exc:
-                    logger.warning('xeet-api request failed: %s', type(exc).__name__)
+                except aiohttp.ClientError:
                     result = event.plain_result('无法读取 xeet-api 的响应，请检查服务地址和网络连接。')
                 yield result

@@ -23,7 +23,7 @@
         "description": "完整渲染接口地址",
         "type": "string",
         "default": "",
-        "hint": "留空时使用服务地址加 /api/v1/render。填写后直接使用此路径，插件会设置 format=png 并保留其他查询参数。"
+        "hint": "留空时使用服务地址加 /api/v1/render。填写后直接使用此路径，插件会按功能选择 JSON 或 PNG 并保留其他查询参数。"
     },
     "api_headers": {
         "description": "自定义请求头（JSON）",
@@ -65,5 +65,76 @@
         "description": "展开长推文全文",
         "type": "bool",
         "default": false
+    },
+    "translation_mode": {
+        "description": "卡片翻译模式",
+        "type": "string",
+        "options": ["双语", "仅译文", "关闭"],
+        "default": "双语",
+        "hint": "译文直接显示在卡片内。翻译失败时保留原文。"
+    },
+    "translation_source": {
+        "description": "翻译来源",
+        "type": "string",
+        "options": ["astrbot", "api"],
+        "default": "astrbot",
+        "hint": "astrbot 使用下方所选模型或当前会话模型，api 使用 xeet-api 配置的 OpenAI 兼容服务。"
+    },
+    "translation_provider_id": {
+        "description": "AstrBot 翻译模型",
+        "type": "string",
+        "_special": "select_provider",
+        "default": "",
+        "hint": "留空使用当前会话的对话模型。仅在翻译来源为 astrbot 时生效。"
+    },
+    "translation_target": {
+        "description": "目标语言代码",
+        "type": "string",
+        "default": "zh-CN",
+        "hint": "例如 zh-CN、zh-TW、ja、en。"
+    },
+    "translation_timeout": {
+        "description": "AstrBot 翻译等待上限（秒）",
+        "type": "int",
+        "default": 60,
+        "slider": {"min": 5, "max": 120, "step": 5},
+        "hint": "超时后发送原文卡片，期间同时下载媒体。"
+    },
+    "skip_same_language": {
+        "description": "跳过与目标语言相同的帖子",
+        "type": "bool",
+        "default": true
+    },
+    "send_media": {
+        "description": "在同一条消息中附上帖子媒体",
+        "type": "bool",
+        "default": true
+    },
+    "original_images": {
+        "description": "优先下载原图",
+        "type": "bool",
+        "default": true
+    },
+    "send_videos": {
+        "description": "附上视频及 GIF",
+        "type": "bool",
+        "default": true
+    },
+    "include_quoted_media": {
+        "description": "同时附上引用帖子的媒体",
+        "type": "bool",
+        "default": false
+    },
+    "max_images": {
+        "description": "每条推文最多附加的图片数量",
+        "type": "int",
+        "default": 4,
+        "slider": {"min": 1, "max": 20, "step": 1}
+    },
+    "max_video_mb": {
+        "description": "单个视频大小上限（MiB）",
+        "type": "int",
+        "default": 50,
+        "slider": {"min": 1, "max": 50, "step": 1}
     }
 }
