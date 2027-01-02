@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import aiohttp
 from aiohttp import web
@@ -119,6 +119,25 @@ class TestDelivery(unittest.IsolatedAsyncioTestCase):
         chain = await self.chain()
         self.assertEqual(len(chain), 2)
         self.assertTrue(base64.b64decode(chain[0].file[9:]).endswith(b'original'))
+
+    async def test_translation_model_and_cache_follow_provider_model(self):
+        self.config.update(translation_provider_id='private-route', send_media=False)
+        provider = SimpleNamespace(get_model=Mock(return_value='alias'))
+        self.context.get_provider_by_id = Mock(return_value=provider)
+        self.context.llm_generate.return_value.raw_completion = SimpleNamespace(model='deepseek-chat')
+        await self.chain()
+        await self.chain()
+        self.context.llm_generate.assert_awaited_once()
+        self.context.get_current_chat_provider_id.assert_not_awaited()
+        self.context.get_provider_by_id.assert_called_with('private-route')
+        self.assertEqual(self.posts[1]['translation'], {'text': '你好', 'model': 'deepseek-chat'})
+        self.assertEqual(self.posts[3], self.posts[1])
+
+        provider.get_model.return_value = 'other-model'
+        self.context.llm_generate.return_value.raw_completion = None
+        await self.chain()
+        self.assertEqual(self.context.llm_generate.await_count, 2)
+        self.assertEqual(self.posts[-1]['translation'], {'text': '你好', 'model': 'other-model'})
 
     async def test_api_translation_never_calls_astrbot(self):
         self.config['send_media'] = False

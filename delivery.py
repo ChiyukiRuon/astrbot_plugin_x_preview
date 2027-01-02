@@ -112,13 +112,22 @@ class Translator:
         self.context = context
         self.cache = {}
 
+    def configured_model(self, provider):
+        try:
+            model = self.context.get_provider_by_id(provider).get_model()
+            return model.strip() if isinstance(model, str) else ''
+        except Exception:
+            # Model metadata is optional. Never substitute the private provider ID.
+            return ''
+
     async def translate(self, event, config, info):
         provider = (config.get('translation_provider_id') or '').strip()
         if not provider:
             provider = await self.context.get_current_chat_provider_id(umo=event.unified_msg_origin)
         target = info['target']
         text = info['input']
-        key = (provider, target, hashlib.sha256(text.encode()).digest())
+        model = self.configured_model(provider)
+        key = (provider, model, target, hashlib.sha256(text.encode()).digest())
         cached = self.cache.get(key)
         if cached and cached[0] > time.monotonic():
             return cached[1]
@@ -131,10 +140,17 @@ class Translator:
         output = result.completion_text.strip()
         if not output or len(output) > 24000:
             raise PreviewError('翻译结果为空或过长。')
+        raw = getattr(result, 'raw_completion', None)
+        reported = raw.get('model') if isinstance(raw, dict) else getattr(raw, 'model', None)
+        if isinstance(reported, str) and reported.strip():
+            model = reported.strip()
+        translation = {'text': output}
+        if model:
+            translation['model'] = model
         if len(self.cache) >= 128:
             self.cache.pop(next(iter(self.cache)))
-        self.cache[key] = (time.monotonic() + 900, output)
-        return output
+        self.cache[key] = (time.monotonic() + 900, translation)
+        return translation
 
 
 async def translate_card(session, endpoint, headers, payload, config, event, translator, png, data):
@@ -142,10 +158,10 @@ async def translate_card(session, endpoint, headers, payload, config, event, tra
     if info.get('status') == 'pending' and payload.get('translation', {}).get('provider') == 'astrbot':
         try:
             timeout = max(5, min(120, int(config.get('translation_timeout', 60))))
-            text = await asyncio.wait_for(translator.translate(event, config, info), timeout=timeout)
-            if text != info['input']:
+            translation = await asyncio.wait_for(translator.translate(event, config, info), timeout=timeout)
+            if translation['text'] != info['input']:
                 png, updated = await request_preview(session, endpoint, headers, {
-                    'renderToken': data['renderToken'], 'translation': {'text': text},
+                    'renderToken': data['renderToken'], 'translation': translation,
                 })
                 if updated.get('translation', {}).get('status') == 'unavailable':
                     logger.warning('X preview translation could not be rendered')
